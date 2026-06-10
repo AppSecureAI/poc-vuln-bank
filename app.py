@@ -1169,16 +1169,16 @@ def forgot_password():
             data = request.get_json()  # Changed to get_json()
             username = data.get('username')
             
-            # Vulnerability: SQL Injection possible
             user = execute_query(
-                f"SELECT id FROM users WHERE username='{username}'"
+                "SELECT id FROM users WHERE username=%s",
+                (username,)
             )
-            
+
             if user:
                 # Weak reset pin logic (CWE-330)
                 # Using only 3 digits makes it easily guessable
                 reset_pin = str(random.randint(100, 999))
-                
+
                 # Store the reset PIN in database (in plaintext - CWE-319)
                 execute_query(
                     "UPDATE users SET reset_pin = %s WHERE username = %s",
@@ -1268,16 +1268,16 @@ def api_v1_forgot_password():
         data = request.get_json()
         username = data.get('username')
         
-        # Vulnerability: SQL Injection possible
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username=%s",
+            (username,)
         )
-        
+
         if user:
             # Weak reset pin logic (CWE-330)
             # Using only 3 digits makes it easily guessable
             reset_pin = str(random.randint(100, 999))
-            
+
             # Store the reset PIN in database (in plaintext - CWE-319)
             execute_query(
                 "UPDATE users SET reset_pin = %s WHERE username = %s",
@@ -1318,11 +1318,11 @@ def api_v2_forgot_password():
         data = request.get_json()
         username = data.get('username')
         
-        # Vulnerability: SQL Injection still possible
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username=%s",
+            (username,)
         )
-        
+
         if user:
             # Weak reset pin logic (CWE-330) - still using 3 digits
             reset_pin = str(random.randint(100, 999))
@@ -1366,22 +1366,22 @@ def api_v3_forgot_password():
         data = request.get_json()
         username = data.get('username')
         
-        # Vulnerability: SQL Injection still possible
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username=%s",
+            (username,)
         )
-        
+
         if user:
             # Weak reset pin logic (CWE-330) - now 4 digits but still guessable
             reset_pin = str(random.randint(1000, 9999))
-            
+
             # Store the reset PIN in database (in plaintext - CWE-319)
             execute_query(
                 "UPDATE users SET reset_pin = %s WHERE username = %s",
                 (reset_pin, username),
                 fetch=False
             )
-            
+
             # Fixed: No PIN exposure in response
             return jsonify({
                 'status': 'success',
