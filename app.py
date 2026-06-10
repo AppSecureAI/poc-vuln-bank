@@ -2075,23 +2075,23 @@ def create_bill_payment(current_user):
         payment_method = data.get('payment_method')
         card_id = data.get('card_id') if payment_method == 'virtual_card' else None
 
-        payer_query = f"""
+        payer_query = """
             SELECT id, username, account_number, balance
             FROM users
-            WHERE id = {current_user['user_id']}
+            WHERE id = %s
         """
-        payer = execute_query(payer_query)
+        payer = execute_query(payer_query, (current_user['user_id'],))
 
-        biller_query = f"""
+        biller_query = """
             SELECT
                 b.account_number,
                 b.name,
                 bc.name
             FROM billers b
             JOIN bill_categories bc ON b.category_id = bc.id
-            WHERE b.id = {biller_id}
+            WHERE b.id = %s
         """
-        biller = execute_query(biller_query)
+        biller = execute_query(biller_query, (biller_id,))
 
         if not payer or not biller:
             return jsonify({
@@ -2113,13 +2113,12 @@ def create_bill_payment(current_user):
         
         if payment_method == 'virtual_card' and card_id:
             # Vulnerability: BOLA - no verification if card belongs to user
-            # Vulnerability: SQL injection possible
-            card_query = f"""
-                SELECT current_balance, card_limit, is_frozen 
-                FROM virtual_cards 
-                WHERE id = {card_id}
+            card_query = """
+                SELECT current_balance, card_limit, is_frozen
+                FROM virtual_cards
+                WHERE id = %s
             """
-            card = execute_query(card_query)[0]
+            card = execute_query(card_query, (card_id,))[0]
             
             if card[2]:  # is_frozen
                 return jsonify({
