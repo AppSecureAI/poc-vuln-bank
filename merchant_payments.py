@@ -5,6 +5,8 @@ import random
 import string
 import time
 
+import bcrypt
+
 from flask import jsonify, redirect, render_template, request
 import jwt
 
@@ -58,12 +60,14 @@ def get_merchant_from_request():
     """
     api_key = request.headers.get('X-Merchant-Api-Key')
     if api_key:
-        query = f"""
+        merchants = execute_query(
+            """
             SELECT id, name, email, api_key, is_active, created_at
             FROM merchants
-            WHERE api_key = '{api_key}'
-        """
-        merchants = execute_query(query)
+            WHERE api_key = %s
+            """,
+            (api_key,)
+        )
         if merchants:
             return merchant_tuple_to_dict(merchants[0]), 'api_key'
 
@@ -73,12 +77,14 @@ def get_merchant_from_request():
         payload = verify_token(token)
         if payload and payload.get('is_merchant'):
             merchant_id = payload.get('merchant_id')
-            query = f"""
+            merchants = execute_query(
+                """
                 SELECT id, name, email, api_key, is_active, created_at
                 FROM merchants
-                WHERE id = {merchant_id}
-            """
-            merchants = execute_query(query)
+                WHERE id = %s
+                """,
+                (merchant_id,)
+            )
             if merchants:
                 return merchant_tuple_to_dict(merchants[0]), 'jwt'
 
@@ -156,13 +162,16 @@ def init_merchant_payment_routes(app):
             password = data.get('password')
             api_key = generate_merchant_api_key()
 
-            # Vulnerability: SQL injection possible and plaintext password/API key storage
-            query = f"""
+            password_hash = bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
+
+            result = execute_query(
+                """
                 INSERT INTO merchants (name, email, password, api_key)
-                VALUES ('{name}', '{email}', '{password}', '{api_key}')
+                VALUES (%s, %s, %s, %s)
                 RETURNING id, name, email, api_key, is_active, created_at
-            """
-            result = execute_query(query)
+                """,
+                (name, email, password_hash, api_key)
+            )
 
             if not result:
                 return jsonify({
@@ -181,7 +190,6 @@ def init_merchant_payment_routes(app):
                 'token': token,
                 'debug_info': {
                     'raw_request': data,
-                    'password': password,
                     'api_key': api_key,
                     'auth_methods': ['X-Merchant-Api-Key', 'Authorization Bearer JWT'],
                     'created_at': str(datetime.now())
@@ -205,15 +213,16 @@ def init_merchant_payment_routes(app):
             email = data.get('email')
             password = data.get('password')
 
-            # Vulnerability: SQL injection and plaintext password comparison
-            query = f"""
-                SELECT id, name, email, api_key, is_active, created_at
+            result = execute_query(
+                """
+                SELECT id, name, email, api_key, is_active, created_at, password
                 FROM merchants
-                WHERE email = '{email}' AND password = '{password}'
-            """
-            result = execute_query(query)
+                WHERE email = %s
+                """,
+                (email,)
+            )
 
-            if not result:
+            if not result or not bcrypt.checkpw(password.encode('utf-8'), result[0][6].encode('utf-8')):
                 return jsonify({
                     'status': 'error',
                     'message': 'Invalid merchant credentials'
@@ -262,8 +271,8 @@ def init_merchant_payment_routes(app):
             merchant_order_id = data.get('merchant_order_id')
             description = data.get('description', 'Merchant payment')
 
-            # Vulnerability: Raw card details are queried directly and SQL injection is possible
-            card_query = f"""
+            card_result = execute_query(
+                """
                 SELECT
                     vc.id,
                     vc.user_id,
@@ -280,9 +289,10 @@ def init_merchant_payment_routes(app):
                     u.username
                 FROM virtual_cards vc
                 JOIN users u ON vc.user_id = u.id
-                WHERE vc.card_number = '{card_number}'
-            """
-            card_result = execute_query(card_query)
+                WHERE vc.card_number = %s
+                """,
+                (card_number,)
+            )
 
             if not card_result:
                 payment_id = record_merchant_payment(
@@ -433,7 +443,8 @@ def init_merchant_payment_routes(app):
     @merchant_required
     def get_merchant_payment(current_merchant, payment_id):
         try:
-            query = f"""
+            result = execute_query(
+                """
                 SELECT
                     mp.id,
                     mp.merchant_id,
@@ -452,10 +463,11 @@ def init_merchant_payment_routes(app):
                 FROM merchant_payments mp
                 JOIN merchants m ON mp.merchant_id = m.id
                 LEFT JOIN virtual_cards vc ON mp.card_id = vc.id
-                WHERE mp.id = {payment_id}
-                AND mp.merchant_id = {current_merchant['id']}
-            """
-            result = execute_query(query)
+                WHERE mp.id = %s
+                AND mp.merchant_id = %s
+                """,
+                (payment_id, current_merchant['id'])
+            )
 
             if not result:
                 return jsonify({
@@ -498,7 +510,8 @@ def init_merchant_payment_routes(app):
     @merchant_required
     def list_merchant_payments(current_merchant):
         try:
-            query = f"""
+            payments = execute_query(
+                """
                 SELECT
                     mp.id,
                     mp.merchant_id,
@@ -515,10 +528,11 @@ def init_merchant_payment_routes(app):
                 FROM merchant_payments mp
                 JOIN merchants m ON mp.merchant_id = m.id
                 LEFT JOIN virtual_cards vc ON mp.card_id = vc.id
-                WHERE mp.merchant_id = {current_merchant['id']}
+                WHERE mp.merchant_id = %s
                 ORDER BY mp.created_at DESC
-            """
-            payments = execute_query(query)
+                """,
+                (current_merchant['id'],)
+            )
 
             return jsonify({
                 'status': 'success',
@@ -551,7 +565,8 @@ def init_merchant_payment_routes(app):
     @merchant_required
     def list_payments_by_merchant_id(current_merchant, merchant_id):
         try:
-            query = f"""
+            payments = execute_query(
+                """
                 SELECT
                     mp.id,
                     mp.merchant_id,
@@ -568,10 +583,11 @@ def init_merchant_payment_routes(app):
                 FROM merchant_payments mp
                 JOIN merchants m ON mp.merchant_id = m.id
                 LEFT JOIN virtual_cards vc ON mp.card_id = vc.id
-                WHERE mp.merchant_id = {merchant_id}
+                WHERE mp.merchant_id = %s
                 ORDER BY mp.created_at DESC
-            """
-            payments = execute_query(query)
+                """,
+                (merchant_id,)
+            )
 
             return jsonify({
                 'status': 'success',
