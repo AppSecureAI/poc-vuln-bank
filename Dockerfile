@@ -17,9 +17,14 @@ RUN mkdir -p static/uploads templates
 
 COPY . .
 
+# Create non-root user for running the application
+RUN groupadd -r appuser && useradd -r -g appuser appuser
+
 # Ensure uploads directory exists and has proper permissions
-RUN chmod 777 static/uploads
+RUN chmod 755 static/uploads && chown -R appuser:appuser /app
 RUN chmod +x /app/start.sh
+
+USER appuser
 
 EXPOSE 5000
 
