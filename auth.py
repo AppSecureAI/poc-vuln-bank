@@ -1,16 +1,15 @@
 from flask import jsonify, request
 import jwt
 import datetime
-import sqlite3  
+import os
+import sqlite3
 from functools import wraps
 
 # Vulnerable JWT implementation with common security issues
 
-# Weak secret key (CWE-326)
-JWT_SECRET = "secret123"
+JWT_SECRET = os.environ.get("JWT_SECRET")
 
-# Vulnerable algorithm selection - allows 'none' algorithm
-ALGORITHMS = ['HS256', 'none']
+ALGORITHMS = ['HS256']
 
 def generate_token(user_id, username, is_admin=False):
     """
@@ -37,20 +36,9 @@ def verify_token(token):
     - No expiration check
     """
     try:
-        # Vulnerability: Accepts any algorithm, including 'none'
         payload = jwt.decode(token, JWT_SECRET, algorithms=ALGORITHMS)
         return payload
-    except jwt.exceptions.InvalidSignatureError:
-        # Vulnerability: Still accepts tokens in some error cases
-        try:
-            # Second try without verification
-            payload = jwt.decode(token, options={'verify_signature': False})
-            return payload
-        except:
-            return None
-    except Exception as e:
-        # Vulnerability: Detailed error exposure in logs
-        print(f"Token verification error: {str(e)}")
+    except Exception:
         return None
 
 
@@ -114,11 +102,10 @@ def init_auth_routes(app):
         if not auth or not auth.get('username') or not auth.get('password'):
             return jsonify({'error': 'Missing credentials'}), 401
             
-        # Vulnerability: SQL Injection still possible here
         conn = sqlite3.connect('bank.db')
         c = conn.cursor()
-        query = f"SELECT * FROM users WHERE username='{auth.get('username')}' AND password='{auth.get('password')}'"
-        c.execute(query)
+        c.execute("SELECT * FROM users WHERE username=? AND password=?",
+                  (auth.get('username'), auth.get('password')))
         user = c.fetchone()
         conn.close()
         
@@ -154,7 +141,7 @@ def init_auth_routes(app):
         
         conn = sqlite3.connect('bank.db')
         c = conn.cursor()
-        c.execute(f"SELECT username, balance FROM users WHERE account_number='{account_number}'")
+        c.execute("SELECT username, balance FROM users WHERE account_number=?", (account_number,))
         user = c.fetchone()
         conn.close()
         
@@ -181,18 +168,15 @@ def init_auth_routes(app):
         conn = sqlite3.connect('bank.db')
         c = conn.cursor()
         
-        # Vulnerability: Race condition in transfer
-        c.execute(f"SELECT balance FROM users WHERE id={current_user['user_id']}")
+        c.execute("SELECT balance FROM users WHERE id=?", (current_user['user_id'],))
         balance = c.fetchone()[0]
-        
+
         if balance >= amount:
-            # Vulnerability: SQL injection possible in to_account
-            c.execute(f"UPDATE users SET balance = balance - {amount} WHERE id={current_user['user_id']}")
-            c.execute(f"UPDATE users SET balance = balance + {amount} WHERE account_number='{to_account}'")
+            c.execute("UPDATE users SET balance = balance - ? WHERE id=?", (amount, current_user['user_id']))
+            c.execute("UPDATE users SET balance = balance + ? WHERE account_number=?", (amount, to_account))
             conn.commit()
-            
-            # Vulnerability: Information disclosure
-            c.execute(f"SELECT username, balance FROM users WHERE account_number='{to_account}'")
+
+            c.execute("SELECT username, balance FROM users WHERE account_number=?", (to_account,))
             recipient = c.fetchone()
             
             conn.close()
