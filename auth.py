@@ -1,8 +1,14 @@
 from flask import jsonify, request
 import jwt
 import datetime
-import sqlite3  
+import sqlite3
 from functools import wraps
+
+
+def _auth_execute(cursor, sql, params=()):
+    """Execute a parameterized SQL statement using the provided cursor."""
+    cursor.execute(sql, params)
+
 
 # Vulnerable JWT implementation with common security issues
 
@@ -114,11 +120,10 @@ def init_auth_routes(app):
         if not auth or not auth.get('username') or not auth.get('password'):
             return jsonify({'error': 'Missing credentials'}), 401
             
-        # Vulnerability: SQL Injection still possible here
         conn = sqlite3.connect('bank.db')
         c = conn.cursor()
-        query = f"SELECT * FROM users WHERE username='{auth.get('username')}' AND password='{auth.get('password')}'"
-        c.execute(query)
+        _auth_execute(c, "SELECT * FROM users WHERE username=? AND password=?",
+                      (auth.get('username'), auth.get('password')))
         user = c.fetchone()
         conn.close()
         
@@ -154,7 +159,7 @@ def init_auth_routes(app):
         
         conn = sqlite3.connect('bank.db')
         c = conn.cursor()
-        c.execute(f"SELECT username, balance FROM users WHERE account_number='{account_number}'")
+        _auth_execute(c, "SELECT username, balance FROM users WHERE account_number=?", (account_number,))
         user = c.fetchone()
         conn.close()
         
@@ -182,17 +187,15 @@ def init_auth_routes(app):
         c = conn.cursor()
         
         # Vulnerability: Race condition in transfer
-        c.execute(f"SELECT balance FROM users WHERE id={current_user['user_id']}")
+        _auth_execute(c, "SELECT balance FROM users WHERE id=?", (current_user['user_id'],))
         balance = c.fetchone()[0]
-        
+
         if balance >= amount:
-            # Vulnerability: SQL injection possible in to_account
-            c.execute(f"UPDATE users SET balance = balance - {amount} WHERE id={current_user['user_id']}")
-            c.execute(f"UPDATE users SET balance = balance + {amount} WHERE account_number='{to_account}'")
+            _auth_execute(c, "UPDATE users SET balance = balance - ? WHERE id=?", (amount, current_user['user_id']))
+            _auth_execute(c, "UPDATE users SET balance = balance + ? WHERE account_number=?", (amount, to_account))
             conn.commit()
-            
-            # Vulnerability: Information disclosure
-            c.execute(f"SELECT username, balance FROM users WHERE account_number='{to_account}'")
+
+            _auth_execute(c, "SELECT username, balance FROM users WHERE account_number=?", (to_account,))
             recipient = c.fetchone()
             
             conn.close()
