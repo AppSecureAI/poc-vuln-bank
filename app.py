@@ -1597,15 +1597,14 @@ def api_transactions(current_user):
     if not account_number:
         return jsonify({'error': 'Account number required'}), 400
         
-    # Vulnerability: SQL Injection
-    query = f"""
-        SELECT * FROM transactions 
-        WHERE from_account='{account_number}' OR to_account='{account_number}'
+    query = """
+        SELECT * FROM transactions
+        WHERE from_account=%s OR to_account=%s
         ORDER BY timestamp DESC
     """
-    
+
     try:
-        transactions = execute_query(query)
+        transactions = execute_query(query, (account_number, account_number))
         
         # Convert Decimal objects to float for JSON serialization
         transaction_list = []
@@ -1643,20 +1642,19 @@ def create_virtual_card(current_user):
         # Vulnerability: Fixed expiry date calculation
         expiry_date = (datetime.now() + timedelta(days=365)).strftime('%m/%y')
         
-        # Vulnerability: SQL injection possible in card_type
         card_type = data.get('card_type', 'standard')
         card_currency = normalize_card_currency(data.get('currency'))
         
         # Create virtual card
-        query = f"""
-            INSERT INTO virtual_cards 
+        query = """
+            INSERT INTO virtual_cards
             (user_id, card_number, cvv, expiry_date, card_limit, card_type, currency)
-            VALUES 
-            ({current_user['user_id']}, '{card_number}', '{cvv}', '{expiry_date}', {card_limit}, '{card_type}', '{card_currency}')
+            VALUES
+            (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
         """
-        
-        result = execute_query(query)
+
+        result = execute_query(query, (current_user['user_id'], card_number, cvv, expiry_date, card_limit, card_type, card_currency))
         
         if result:
             # Vulnerability: Sensitive data exposure
