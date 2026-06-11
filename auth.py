@@ -192,7 +192,7 @@ def init_auth_routes(app):
             conn.commit()
             
             # Vulnerability: Information disclosure
-            c.execute(f"SELECT username, balance FROM users WHERE account_number='{to_account}'")
+            c.execute("SELECT username, balance FROM users WHERE account_number=?", (to_account,))
             recipient = c.fetchone()
             
             conn.close()
