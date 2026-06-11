@@ -1648,15 +1648,15 @@ def create_virtual_card(current_user):
         card_currency = normalize_card_currency(data.get('currency'))
         
         # Create virtual card
-        query = f"""
-            INSERT INTO virtual_cards 
+        query = """
+            INSERT INTO virtual_cards
             (user_id, card_number, cvv, expiry_date, card_limit, card_type, currency)
-            VALUES 
-            ({current_user['user_id']}, '{card_number}', '{cvv}', '{expiry_date}', {card_limit}, '{card_type}', '{card_currency}')
+            VALUES
+            (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
         """
-        
-        result = execute_query(query)
+
+        result = execute_query(query, (current_user['user_id'], card_number, cvv, expiry_date, card_limit, card_type, card_currency))
         
         if result:
             # Vulnerability: Sensitive data exposure
