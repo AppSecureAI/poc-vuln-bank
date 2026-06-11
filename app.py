@@ -391,11 +391,9 @@ def login():
             
             print(f"Login attempt - Username: {username}")  # Debug print
             
-            # SQL Injection vulnerability (intentionally vulnerable)
-            query = f"SELECT * FROM users WHERE username='{username}' AND password='{password}'"
-            print(f"Debug - Login query: {query}")  # Debug print
-            
-            user = execute_query(query)
+            query = "SELECT * FROM users WHERE username=%s AND password=%s"
+
+            user = execute_query(query, (username, password))
             print(f"Debug - Query result: {user}")  # Debug print
             
             if user and len(user) > 0:
@@ -426,8 +424,7 @@ def login():
                         'login_time': str(datetime.now())
                     }
                 }))
-                # Vulnerability: Cookie without secure flag
-                response.set_cookie('token', token, httponly=True)
+                response.set_cookie('token', token, httponly=True, secure=True, samesite='Lax')
                 return response
             
             # Vulnerability: Username enumeration
@@ -501,9 +498,9 @@ def check_balance(account_number):
     # Broken Object Level Authorization (BOLA) vulnerability
     # No authentication check, anyone can check any account balance
     try:
-        # Vulnerability: SQL Injection possible
         user = execute_query(
-            f"SELECT username, balance FROM users WHERE account_number='{account_number}'"
+            "SELECT username, balance FROM users WHERE account_number=%s",
+            (account_number,)
         )
         
         if user:
@@ -595,10 +592,9 @@ def transfer(current_user):
 @app.route('/transactions/<account_number>')
 def get_transaction_history(account_number):
     # Vulnerability: No authentication required (BOLA)
-    # Vulnerability: SQL Injection possible
     try:
-        query = f"""
-            SELECT 
+        query = """
+            SELECT
                 id,
                 from_account,
                 to_account,
@@ -606,12 +602,12 @@ def get_transaction_history(account_number):
                 timestamp,
                 transaction_type,
                 description
-            FROM transactions 
-            WHERE from_account='{account_number}' OR to_account='{account_number}'
+            FROM transactions
+            WHERE from_account=%s OR to_account=%s
             ORDER BY timestamp DESC
         """
-        
-        transactions = execute_query(query)
+
+        transactions = execute_query(query, (account_number, account_number))
         
         # Vulnerability: Information disclosure
         transaction_list = [{
@@ -704,7 +700,7 @@ def upload_profile_picture_url(current_user):
         # - SSL verification disabled
         # - Follows redirects
         # - No content-type or size validation
-        resp = requests.get(image_url, timeout=10, allow_redirects=True, verify=False)
+        resp = requests.get(image_url, timeout=10, allow_redirects=True, verify=True)
         if resp.status_code >= 400:
             return jsonify({'status': 'error', 'message': f'Failed to fetch URL: HTTP {resp.status_code}'}), 400
 
@@ -1140,11 +1136,9 @@ def create_admin(current_user):
         password = data.get('password')
         account_number = generate_account_number()
         
-        # Vulnerability: SQL injection possible
-        # Vulnerability: No password complexity requirements
-        # Vulnerability: No account number uniqueness check
         execute_query(
-            f"INSERT INTO users (username, password, account_number, is_admin) VALUES ('{username}', '{password}', '{account_number}', true)",
+            "INSERT INTO users (username, password, account_number, is_admin) VALUES (%s, %s, %s, true)",
+            (username, password, account_number),
             fetch=False
         )
         
@@ -1169,9 +1163,9 @@ def forgot_password():
             data = request.get_json()  # Changed to get_json()
             username = data.get('username')
             
-            # Vulnerability: SQL Injection possible
             user = execute_query(
-                f"SELECT id FROM users WHERE username='{username}'"
+                "SELECT id FROM users WHERE username=%s",
+                (username,)
             )
             
             if user:
@@ -1268,11 +1262,11 @@ def api_v1_forgot_password():
         data = request.get_json()
         username = data.get('username')
         
-        # Vulnerability: SQL Injection possible
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username=%s",
+            (username,)
         )
-        
+
         if user:
             # Weak reset pin logic (CWE-330)
             # Using only 3 digits makes it easily guessable
@@ -1318,11 +1312,11 @@ def api_v2_forgot_password():
         data = request.get_json()
         username = data.get('username')
         
-        # Vulnerability: SQL Injection still possible
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username=%s",
+            (username,)
         )
-        
+
         if user:
             # Weak reset pin logic (CWE-330) - still using 3 digits
             reset_pin = str(random.randint(100, 999))
@@ -1366,9 +1360,9 @@ def api_v3_forgot_password():
         data = request.get_json()
         username = data.get('username')
         
-        # Vulnerability: SQL Injection still possible
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username=%s",
+            (username,)
         )
         
         if user:
@@ -1597,15 +1591,14 @@ def api_transactions(current_user):
     if not account_number:
         return jsonify({'error': 'Account number required'}), 400
         
-    # Vulnerability: SQL Injection
-    query = f"""
-        SELECT * FROM transactions 
-        WHERE from_account='{account_number}' OR to_account='{account_number}'
+    query = """
+        SELECT * FROM transactions
+        WHERE from_account=%s OR to_account=%s
         ORDER BY timestamp DESC
     """
-    
+
     try:
-        transactions = execute_query(query)
+        transactions = execute_query(query, (account_number, account_number))
         
         # Convert Decimal objects to float for JSON serialization
         transaction_list = []
@@ -1648,15 +1641,15 @@ def create_virtual_card(current_user):
         card_currency = normalize_card_currency(data.get('currency'))
         
         # Create virtual card
-        query = f"""
-            INSERT INTO virtual_cards 
+        query = """
+            INSERT INTO virtual_cards
             (user_id, card_number, cvv, expiry_date, card_limit, card_type, currency)
-            VALUES 
-            ({current_user['user_id']}, '{card_number}', '{cvv}', '{expiry_date}', {card_limit}, '{card_type}', '{card_currency}')
+            VALUES
+            (%s, %s, %s, %s, %s, %s, %s)
             RETURNING id
         """
-        
-        result = execute_query(query)
+
+        result = execute_query(query, (current_user['user_id'], card_number, cvv, expiry_date, card_limit, card_type, card_currency))
         
         if result:
             # Vulnerability: Sensitive data exposure
@@ -1693,7 +1686,7 @@ def create_virtual_card(current_user):
 def get_virtual_cards(current_user):
     try:
         # Vulnerability: No pagination
-        query = f"""
+        query = """
             SELECT
                 id,
                 card_number,
@@ -1707,11 +1700,11 @@ def get_virtual_cards(current_user):
                 last_used_at,
                 card_type,
                 currency
-            FROM virtual_cards 
-            WHERE user_id = {current_user['user_id']}
+            FROM virtual_cards
+            WHERE user_id = %s
         """
-        
-        cards = execute_query(query)
+
+        cards = execute_query(query, (current_user['user_id'],))
         
         # Vulnerability: Sensitive data exposure
         return jsonify({
@@ -1745,14 +1738,14 @@ def toggle_card_freeze(current_user, card_id):
     try:
         # Vulnerability: No CSRF protection
         # Vulnerability: BOLA - no verification if card belongs to user
-        query = f"""
-            UPDATE virtual_cards 
-            SET is_frozen = NOT is_frozen 
-            WHERE id = {card_id}
+        query = """
+            UPDATE virtual_cards
+            SET is_frozen = NOT is_frozen
+            WHERE id = %s
             RETURNING is_frozen
         """
-        
-        result = execute_query(query)
+
+        result = execute_query(query, (card_id,))
         
         if result:
             return jsonify({
@@ -1776,16 +1769,15 @@ def toggle_card_freeze(current_user, card_id):
 def get_card_transactions(current_user, card_id):
     try:
         # Vulnerability: BOLA - no verification if card belongs to user
-        # Vulnerability: SQL Injection possible
-        query = f"""
+        query = """
             SELECT ct.*, vc.card_number, vc.currency
             FROM card_transactions ct
             JOIN virtual_cards vc ON ct.card_id = vc.id
-            WHERE ct.card_id = {card_id}
+            WHERE ct.card_id = %s
             ORDER BY ct.timestamp DESC
         """
-        
-        transactions = execute_query(query)
+
+        transactions = execute_query(query, (card_id,))
         
         # Vulnerability: Information disclosure
         return jsonify({
@@ -1815,35 +1807,34 @@ def update_card_limit(current_user, card_id):
     try:
         data = request.get_json()
         
-        # Mass Assignment Vulnerability - Build dynamic query based on all input fields
+        ALLOWED_CARD_FIELDS = {'card_limit', 'is_frozen', 'is_active', 'card_type', 'currency'}
+
         update_fields = []
         update_values = []
         updated_fields_list = []  # Store field names in a regular list
-        
-        # Iterate through all fields sent in request
-        # Vulnerability: No whitelist of allowed fields
-        # This allows updating any column including balance
+
         for key, value in data.items():
+            if key not in ALLOWED_CARD_FIELDS:
+                continue
             # Convert value to float if it's numeric
             try:
                 value = float(value)
             except (ValueError, TypeError):
                 value = str(value)
-            
-            # Vulnerability: Direct field name injection
+
             update_fields.append(f"{key} = %s")
             update_values.append(value)
             updated_fields_list.append(key)  # Add to list instead of dict_keys
-            
+
         # Vulnerability: BOLA - no verification if card belongs to user
-        query = f"""
-            UPDATE virtual_cards 
-            SET {', '.join(update_fields)}
-            WHERE id = {card_id}
+        query = """
+            UPDATE virtual_cards
+            SET {}
+            WHERE id = %s
             RETURNING id, card_limit, current_balance, is_frozen, is_active, card_type, currency
-        """
-        
-        result = execute_query(query, tuple(update_values))
+        """.format(', '.join(update_fields))
+
+        result = execute_query(query, tuple(update_values) + (card_id,))
         
         if result:
             # Vulnerability: Information disclosure - returning all updated fields
@@ -2037,13 +2028,12 @@ def get_bill_categories():
 @app.route('/api/billers/by-category/<int:category_id>', methods=['GET'])
 def get_billers_by_category(category_id):
     try:
-        # Vulnerability: SQL injection possible
-        query = f"""
-            SELECT * FROM billers 
-            WHERE category_id = {category_id} 
+        query = """
+            SELECT * FROM billers
+            WHERE category_id = %s
             AND is_active = TRUE
         """
-        billers = execute_query(query)
+        billers = execute_query(query, (category_id,))
         
         # Vulnerability: Information disclosure
         return jsonify({
@@ -2075,23 +2065,23 @@ def create_bill_payment(current_user):
         payment_method = data.get('payment_method')
         card_id = data.get('card_id') if payment_method == 'virtual_card' else None
 
-        payer_query = f"""
+        payer_query = """
             SELECT id, username, account_number, balance
             FROM users
-            WHERE id = {current_user['user_id']}
+            WHERE id = %s
         """
-        payer = execute_query(payer_query)
+        payer = execute_query(payer_query, (current_user['user_id'],))
 
-        biller_query = f"""
+        biller_query = """
             SELECT
                 b.account_number,
                 b.name,
                 bc.name
             FROM billers b
             JOIN bill_categories bc ON b.category_id = bc.id
-            WHERE b.id = {biller_id}
+            WHERE b.id = %s
         """
-        biller = execute_query(biller_query)
+        biller = execute_query(biller_query, (biller_id,))
 
         if not payer or not biller:
             return jsonify({
@@ -2113,13 +2103,12 @@ def create_bill_payment(current_user):
         
         if payment_method == 'virtual_card' and card_id:
             # Vulnerability: BOLA - no verification if card belongs to user
-            # Vulnerability: SQL injection possible
-            card_query = f"""
-                SELECT current_balance, card_limit, is_frozen 
-                FROM virtual_cards 
-                WHERE id = {card_id}
+            card_query = """
+                SELECT current_balance, card_limit, is_frozen
+                FROM virtual_cards
+                WHERE id = %s
             """
-            card = execute_query(card_query)[0]
+            card = execute_query(card_query, (card_id,))[0]
             
             if card[2]:  # is_frozen
                 return jsonify({
@@ -2227,9 +2216,8 @@ def create_bill_payment(current_user):
 def get_payment_history(current_user):
     try:
         # Vulnerability: No pagination
-        # Vulnerability: SQL injection possible
-        query = f"""
-            SELECT 
+        query = """
+            SELECT
                 bp.*,
                 b.name as biller_name,
                 bc.name as category_name,
@@ -2238,11 +2226,11 @@ def get_payment_history(current_user):
             JOIN billers b ON bp.biller_id = b.id
             JOIN bill_categories bc ON b.category_id = bc.id
             LEFT JOIN virtual_cards vc ON bp.card_id = vc.id
-            WHERE bp.user_id = {current_user['user_id']}
+            WHERE bp.user_id = %s
             ORDER BY bp.created_at DESC
         """
-        
-        payments = execute_query(query)
+
+        payments = execute_query(query, (current_user['user_id'],))
         
         # Vulnerability: Excessive data exposure
         return jsonify({
