@@ -58,12 +58,14 @@ def get_merchant_from_request():
     """
     api_key = request.headers.get('X-Merchant-Api-Key')
     if api_key:
-        query = f"""
+        merchants = execute_query(
+            """
             SELECT id, name, email, api_key, is_active, created_at
             FROM merchants
-            WHERE api_key = '{api_key}'
-        """
-        merchants = execute_query(query)
+            WHERE api_key = %s
+            """,
+            (api_key,)
+        )
         if merchants:
             return merchant_tuple_to_dict(merchants[0]), 'api_key'
 
@@ -73,12 +75,14 @@ def get_merchant_from_request():
         payload = verify_token(token)
         if payload and payload.get('is_merchant'):
             merchant_id = payload.get('merchant_id')
-            query = f"""
+            merchants = execute_query(
+                """
                 SELECT id, name, email, api_key, is_active, created_at
                 FROM merchants
-                WHERE id = {merchant_id}
-            """
-            merchants = execute_query(query)
+                WHERE id = %s
+                """,
+                (merchant_id,)
+            )
             if merchants:
                 return merchant_tuple_to_dict(merchants[0]), 'jwt'
 
@@ -156,13 +160,15 @@ def init_merchant_payment_routes(app):
             password = data.get('password')
             api_key = generate_merchant_api_key()
 
-            # Vulnerability: SQL injection possible and plaintext password/API key storage
-            query = f"""
+            # Vulnerability: plaintext password/API key storage
+            result = execute_query(
+                """
                 INSERT INTO merchants (name, email, password, api_key)
-                VALUES ('{name}', '{email}', '{password}', '{api_key}')
+                VALUES (%s, %s, %s, %s)
                 RETURNING id, name, email, api_key, is_active, created_at
-            """
-            result = execute_query(query)
+                """,
+                (name, email, password, api_key)
+            )
 
             if not result:
                 return jsonify({
@@ -205,13 +211,14 @@ def init_merchant_payment_routes(app):
             email = data.get('email')
             password = data.get('password')
 
-            # Vulnerability: SQL injection and plaintext password comparison
-            query = f"""
+            result = execute_query(
+                """
                 SELECT id, name, email, api_key, is_active, created_at
                 FROM merchants
-                WHERE email = '{email}' AND password = '{password}'
-            """
-            result = execute_query(query)
+                WHERE email = %s AND password = %s
+                """,
+                (email, password)
+            )
 
             if not result:
                 return jsonify({
