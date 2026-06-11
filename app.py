@@ -1169,9 +1169,9 @@ def forgot_password():
             data = request.get_json()  # Changed to get_json()
             username = data.get('username')
             
-            # Vulnerability: SQL Injection possible
             user = execute_query(
-                f"SELECT id FROM users WHERE username='{username}'"
+                "SELECT id FROM users WHERE username = %s",
+                (username,)
             )
             
             if user:
