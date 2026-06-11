@@ -597,8 +597,8 @@ def get_transaction_history(account_number):
     # Vulnerability: No authentication required (BOLA)
     # Vulnerability: SQL Injection possible
     try:
-        query = f"""
-            SELECT 
+        query = """
+            SELECT
                 id,
                 from_account,
                 to_account,
@@ -606,12 +606,12 @@ def get_transaction_history(account_number):
                 timestamp,
                 transaction_type,
                 description
-            FROM transactions 
-            WHERE from_account='{account_number}' OR to_account='{account_number}'
+            FROM transactions
+            WHERE from_account=%s OR to_account=%s
             ORDER BY timestamp DESC
         """
-        
-        transactions = execute_query(query)
+
+        transactions = execute_query(query, (account_number, account_number))
         
         # Vulnerability: Information disclosure
         transaction_list = [{
@@ -1597,15 +1597,14 @@ def api_transactions(current_user):
     if not account_number:
         return jsonify({'error': 'Account number required'}), 400
         
-    # Vulnerability: SQL Injection
-    query = f"""
-        SELECT * FROM transactions 
-        WHERE from_account='{account_number}' OR to_account='{account_number}'
+    query = """
+        SELECT * FROM transactions
+        WHERE from_account=%s OR to_account=%s
         ORDER BY timestamp DESC
     """
-    
+
     try:
-        transactions = execute_query(query)
+        transactions = execute_query(query, (account_number, account_number))
         
         # Convert Decimal objects to float for JSON serialization
         transaction_list = []
