@@ -17,9 +17,15 @@ RUN mkdir -p static/uploads templates
 
 COPY . .
 
+# Create non-root user for least-privilege execution
+RUN groupadd --system appgroup && useradd --system --gid appgroup --no-create-home appuser
+
 # Ensure uploads directory exists and has proper permissions
 RUN chmod 777 static/uploads
 RUN chmod +x /app/start.sh
+RUN chown -R appuser:appgroup /app
+
+USER appuser
 
 EXPOSE 5000
 
