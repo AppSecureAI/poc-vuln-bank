@@ -117,8 +117,7 @@ def init_auth_routes(app):
         # Vulnerability: SQL Injection still possible here
         conn = sqlite3.connect('bank.db')
         c = conn.cursor()
-        query = f"SELECT * FROM users WHERE username='{auth.get('username')}' AND password='{auth.get('password')}'"
-        c.execute(query)
+        c.execute("SELECT * FROM users WHERE username=? AND password=?", (auth.get('username'), auth.get('password')))
         user = c.fetchone()
         conn.close()
         
@@ -154,7 +153,7 @@ def init_auth_routes(app):
         
         conn = sqlite3.connect('bank.db')
         c = conn.cursor()
-        c.execute(f"SELECT username, balance FROM users WHERE account_number='{account_number}'")
+        c.execute("SELECT username, balance FROM users WHERE account_number=?", (account_number,))
         user = c.fetchone()
         conn.close()
         
@@ -182,17 +181,17 @@ def init_auth_routes(app):
         c = conn.cursor()
         
         # Vulnerability: Race condition in transfer
-        c.execute(f"SELECT balance FROM users WHERE id={current_user['user_id']}")
+        c.execute("SELECT balance FROM users WHERE id=?", (current_user['user_id'],))
         balance = c.fetchone()[0]
         
         if balance >= amount:
             # Vulnerability: SQL injection possible in to_account
-            c.execute(f"UPDATE users SET balance = balance - {amount} WHERE id={current_user['user_id']}")
-            c.execute(f"UPDATE users SET balance = balance + {amount} WHERE account_number='{to_account}'")
+            c.execute("UPDATE users SET balance = balance - ? WHERE id=?", (amount, current_user['user_id']))
+            c.execute("UPDATE users SET balance = balance + ? WHERE account_number=?", (amount, to_account))
             conn.commit()
             
             # Vulnerability: Information disclosure
-            c.execute(f"SELECT username, balance FROM users WHERE account_number='{to_account}'")
+            c.execute("SELECT username, balance FROM users WHERE account_number=?", (to_account,))
             recipient = c.fetchone()
             
             conn.close()
