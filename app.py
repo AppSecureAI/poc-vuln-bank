@@ -1317,10 +1317,10 @@ def api_v2_forgot_password():
     try:
         data = request.get_json()
         username = data.get('username')
-        
-        # Vulnerability: SQL Injection still possible
+
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username = %s",
+            (username,)
         )
         
         if user:
@@ -1365,10 +1365,10 @@ def api_v3_forgot_password():
     try:
         data = request.get_json()
         username = data.get('username')
-        
-        # Vulnerability: SQL Injection still possible
+
         user = execute_query(
-            f"SELECT id FROM users WHERE username='{username}'"
+            "SELECT id FROM users WHERE username = %s",
+            (username,)
         )
         
         if user:
