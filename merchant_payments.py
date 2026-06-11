@@ -262,8 +262,7 @@ def init_merchant_payment_routes(app):
             merchant_order_id = data.get('merchant_order_id')
             description = data.get('description', 'Merchant payment')
 
-            # Vulnerability: Raw card details are queried directly and SQL injection is possible
-            card_query = f"""
+            card_query = """
                 SELECT
                     vc.id,
                     vc.user_id,
@@ -280,9 +279,9 @@ def init_merchant_payment_routes(app):
                     u.username
                 FROM virtual_cards vc
                 JOIN users u ON vc.user_id = u.id
-                WHERE vc.card_number = '{card_number}'
+                WHERE vc.card_number = %s
             """
-            card_result = execute_query(card_query)
+            card_result = execute_query(card_query, (card_number,))
 
             if not card_result:
                 payment_id = record_merchant_payment(
