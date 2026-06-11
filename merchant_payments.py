@@ -498,7 +498,7 @@ def init_merchant_payment_routes(app):
     @merchant_required
     def list_merchant_payments(current_merchant):
         try:
-            query = f"""
+            query = """
                 SELECT
                     mp.id,
                     mp.merchant_id,
@@ -515,10 +515,10 @@ def init_merchant_payment_routes(app):
                 FROM merchant_payments mp
                 JOIN merchants m ON mp.merchant_id = m.id
                 LEFT JOIN virtual_cards vc ON mp.card_id = vc.id
-                WHERE mp.merchant_id = {current_merchant['id']}
+                WHERE mp.merchant_id = %s
                 ORDER BY mp.created_at DESC
             """
-            payments = execute_query(query)
+            payments = execute_query(query, (current_merchant['id'],))
 
             return jsonify({
                 'status': 'success',
