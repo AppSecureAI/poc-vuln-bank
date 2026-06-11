@@ -117,8 +117,8 @@ def _load_account_name_map():
         user[0]: user[1]
         for user in users
     }
-    for biller in billers:
-        account_name_map.setdefault(biller[0], biller[1])
+    for biller_account_number, biller_name in billers:
+        account_name_map.setdefault(biller_account_number, biller_name)
 
     return account_name_map
 
